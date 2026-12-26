@@ -1419,6 +1419,25 @@ type ConfigVCenterDC struct {
 	Datacenter string `json:"datacenter"`
 }
 
+func TestFileNestedSlices(t *testing.T) {
+	var cfg struct {
+		Shapes [][]int64
+	}
+	const path = "matrix.json"
+	loader := LoaderFor(&cfg, Config{
+		SkipDefaults: true,
+		SkipEnv:      true,
+		SkipFlags:    true,
+		Files:        []string{path},
+		FileSystem: fstest.MapFS{
+			path: {Data: []byte(`{"shapes": [[97, 8], [97, 2], []]}`)},
+		},
+	})
+
+	failIfErr(t, loader.Load())
+	mustEqual(t, cfg.Shapes, [][]int64{{97, 8}, {97, 2}, {}})
+}
+
 func TestSliceStructs(t *testing.T) {
 	var cfg ConfigTest
 	loader := LoaderFor(&cfg, Config{
