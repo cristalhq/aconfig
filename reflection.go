@@ -197,16 +197,21 @@ func (l *Loader) setFieldData(field *fieldData, value interface{}) error {
 		return l.m2s(mii(value), fd.value)
 
 	case reflect.Slice:
-		if isPrimitive(field.field.Type.Elem()) {
+		sliceType := field.value.Type()
+		in := reflect.ValueOf(value)
+		if isPrimitive(sliceType.Elem()) {
+			if in.Kind() == reflect.Slice && in.Len() == 0 {
+				field.value.Set(reflect.MakeSlice(sliceType, 0, 0))
+				return nil
+			}
 			return l.setSlice(field, l.sliceToString(value))
 		}
 
-		in := reflect.ValueOf(value)
 		if in.Kind() != reflect.Slice {
 			panic(fmt.Errorf("%T %v", value, value))
 		}
 
-		out := reflect.MakeSlice(field.field.Type, in.Len(), in.Len())
+		out := reflect.MakeSlice(sliceType, in.Len(), in.Len())
 		field.value.Set(out)
 
 		for i := 0; i < in.Len(); i++ {
@@ -307,20 +312,21 @@ func (*Loader) setInterface(field *fieldData, value interface{}) error {
 }
 
 func (l *Loader) setSlice(field *fieldData, value string) error {
+	sliceType := field.value.Type()
 	// Special case for []byte
-	if field.field.Type.Elem().Kind() == reflect.Uint8 {
+	if sliceType.Elem().Kind() == reflect.Uint8 {
 		value := reflect.ValueOf([]byte(value))
 		field.value.Set(value)
 		return nil
 	}
 
 	vals := strings.Split(value, l.config.SliceSeparator)
-	slice := reflect.MakeSlice(field.field.Type, len(vals), len(vals))
+	slice := reflect.MakeSlice(sliceType, len(vals), len(vals))
 	for i, val := range vals {
 		val = strings.TrimSpace(val)
 
 		fd := l.newFieldData(reflect.StructField{}, slice.Index(i), nil)
-		fd.field.Type = field.field.Type.Elem()
+		fd.field.Type = sliceType.Elem()
 		if err := l.setFieldData(fd, val); err != nil {
 			return fmt.Errorf("incorrect slice item %q: %w", val, err)
 		}
